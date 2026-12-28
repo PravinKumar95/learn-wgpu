@@ -1,3 +1,5 @@
+use env_logger;
+use wgpu::naga::compact::KeepUnused::No;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
@@ -12,11 +14,7 @@ impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         self.window = Some(
             event_loop
-                .create_window(
-                    Window::default_attributes()
-                        .with_title("Learn wgpu")
-                        .with_visible(false),
-                )
+                .create_window(Window::default_attributes().with_title("Learn wgpu"))
                 .unwrap(),
         );
     }
@@ -53,8 +51,23 @@ impl ApplicationHandler for App {
 }
 
 #[tokio::main]
-async fn main() {
+async fn main() -> anyhow::Result<()> {
+    env_logger::init();
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::all(),
+        backend_options: wgpu::BackendOptions::default(),
+        display: None,
+        flags: wgpu::InstanceFlags::default(),
+        memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
+    });
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions::default())
+        .await?;
+    let limits = adapter.limits();
+    println!("Max texture size: {:?}", limits.max_texture_dimension_2d);
+    println!("Max buffer size: {:?}", limits.max_buffer_size);
     let event_loop = EventLoop::new().unwrap();
     let mut app = App::default();
-    event_loop.run_app(&mut app);
+    event_loop.run_app(&mut app)?;
+    Ok(())
 }
