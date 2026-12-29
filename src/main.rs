@@ -66,26 +66,78 @@ impl Vertex {
     }
 }
 
+#[rustfmt::skip]
 const VERTICES: &[Vertex] = &[
-    Vertex {
-        position: [-0.5, 0.5, 0.],
-        uv: [0., 1.],
-    },
-    Vertex {
-        position: [-0.5, -0.5, 0.],
-        uv: [0., 0.],
-    },
-    Vertex {
-        position: [0.5, -0.5, 0.],
-        uv: [1., 0.],
-    },
-    Vertex {
-        position: [0.5, 0.5, 0.],
-        uv: [1., 1.],
-    },
+     // Front face, bottom left, pointing along +Z.
+    Vertex { position: [-0.5, -0.5,  0.5], uv: [0.0, 1.0] },
+    // Front face, bottom right, same direction.
+    Vertex { position: [ 0.5, -0.5,  0.5], uv: [1.0, 1.0] },
+    // Front face, top right, same direction.
+    Vertex { position: [ 0.5,  0.5,  0.5], uv: [1.0, 0.0] },
+    // Front face, top left, same direction.
+    Vertex { position: [-0.5,  0.5,  0.5], uv: [0.0, 0.0] },
+
+    // Back face, bottom left, pointing along -Z.
+    Vertex { position: [ 0.5, -0.5, -0.5], uv: [0.0, 1.0] },
+    // Back face, bottom right.
+    Vertex { position: [-0.5, -0.5, -0.5], uv: [1.0, 1.0] },
+    // Back face, top right.
+    Vertex { position: [-0.5,  0.5, -0.5], uv: [1.0, 0.0] },
+    // Back face, top left.
+    Vertex { position: [ 0.5,  0.5, -0.5], uv: [0.0, 0.0] },
+
+    // Right face, bottom left, pointing along +X.
+    Vertex { position: [ 0.5, -0.5,  0.5], uv: [0.0, 1.0] },
+    // Right face, bottom right.
+    Vertex { position: [ 0.5, -0.5, -0.5], uv: [1.0, 1.0] },
+    // Right face, top right.
+    Vertex { position: [ 0.5,  0.5, -0.5], uv: [1.0, 0.0] },
+    // Right face, top left.
+    Vertex { position: [ 0.5,  0.5,  0.5], uv: [0.0, 0.0] },
+
+    // Left face, bottom left, pointing along -X.
+    Vertex { position: [-0.5, -0.5, -0.5], uv: [0.0, 1.0] },
+    // Left face, bottom right.
+    Vertex { position: [-0.5, -0.5,  0.5], uv: [1.0, 1.0] },
+    // Left face, top right.
+    Vertex { position: [-0.5,  0.5,  0.5], uv: [1.0, 0.0] },
+    // Left face, top left.
+    Vertex { position: [-0.5,  0.5, -0.5], uv: [0.0, 0.0] },
+
+    // Top face, bottom left, pointing along +Y.
+    Vertex { position: [-0.5,  0.5,  0.5], uv: [0.0, 1.0] },
+    // Top face, bottom right.
+    Vertex { position: [ 0.5,  0.5,  0.5], uv: [1.0, 1.0] },
+    // Top face, top right.
+    Vertex { position: [ 0.5,  0.5, -0.5], uv: [1.0, 0.0] },
+    // Top face, top left.
+    Vertex { position: [-0.5,  0.5, -0.5], uv: [0.0, 0.0] },
+
+    // Bottom face, bottom left, pointing along -Y.
+    Vertex { position: [-0.5, -0.5, -0.5], uv: [0.0, 1.0] },
+    // Bottom face, bottom right.
+    Vertex { position: [ 0.5, -0.5, -0.5], uv: [1.0, 1.0] },
+    // Bottom face, top right.
+    Vertex { position: [ 0.5, -0.5,  0.5], uv: [1.0, 0.0] },
+    // Bottom face, top left.
+    Vertex { position: [-0.5, -0.5,  0.5], uv: [0.0, 0.0] },
 ];
 
-const INDICES: &[u16] = &[0, 1, 2, 0, 2, 3];
+#[rustfmt::skip]
+const INDICES: &[u16] = &[
+    // Front face, two triangles sharing corners 0 and 2.
+     0,  1,  2,   0,  2,  3,
+    // Back face, the same pattern shifted by four.
+     4,  5,  6,   4,  6,  7,
+    // Right face.
+     8,  9, 10,   8, 10, 11,
+    // Left face.
+    12, 13, 14,  12, 14, 15,
+    // Top face.
+    16, 17, 18,  16, 18, 19,
+    // Bottom face.
+    20, 21, 22,  20, 22, 23,
+];
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -173,7 +225,7 @@ impl State {
             .copied()
             .unwrap_or(surface_capabilities.formats[0]);
 
-        let image_bytes = include_bytes!("./assets/kind.png");
+        let image_bytes = include_bytes!("./assets/crate.png");
         let image = image::load_from_memory(image_bytes).expect("Image to be loaded");
         let (img_w, img_h) = image.dimensions();
         let rgba = image.to_rgba8();
