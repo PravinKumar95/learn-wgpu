@@ -152,7 +152,7 @@ impl Uniforms {
         }
     }
     fn update(&mut self, camera: &Camera, angle: f32) {
-        let model = Mat4::from_rotation_y(angle);
+        let model = Mat4::from_rotation_x(angle);
         let view = view::look_at_mat4(camera.eye, camera.target, camera.up);
         let proj = directx::perspective(camera.fov, camera.aspect, camera.z_near, camera.z_far);
         self.view_proj = proj * view * model
@@ -169,6 +169,7 @@ struct State {
     size: winit::dpi::PhysicalSize<u32>,
     render_pipeline: wgpu::RenderPipeline,
     texture_bind_group: wgpu::BindGroup,
+    depth_view: wgpu::TextureView,
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     uniforms: Uniforms,
@@ -246,6 +247,8 @@ impl State {
             mip_level_count: 1,
             sample_count: 1,
         });
+
+        let depth_view = State::create_depth_view(&device, texture_size);
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Sampler buffer"),
@@ -374,7 +377,15 @@ impl State {
                 })],
             }),
             cache: None,
-            depth_stencil: None,
+            depth_stencil: Some(wgpu::DepthStencilState {
+                depth_write_enabled: Some(true),
+                format: wgpu::TextureFormat::Depth32Float,
+                bias: wgpu::DepthBiasState::default(),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: wgpu::StencilState {
+                    ..Default::default()
+                },
+            }),
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::TriangleList,
                 strip_index_format: None,
@@ -415,6 +426,7 @@ impl State {
             surface,
             render_pipeline,
             texture_bind_group,
+            depth_view,
             vertex_buffer,
             index_buffer,
             uniforms,
@@ -450,11 +462,34 @@ impl State {
         };
         self.surface.configure(&self.device, &surface_config);
     }
+    fn create_depth_view(device: &wgpu::Device, size: wgpu::Extent3d) -> wgpu::TextureView {
+        let depth_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Depth texture"),
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float,
+            mip_level_count: 1,
+            sample_count: 1,
+            size,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+
+        let depth_view = depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
+        depth_view
+    }
     fn resize(&mut self, width: u32, height: u32) {
         self.size.width = width;
         self.size.height = height;
         self.configure_surface();
         self.camera.resize(width, height);
+        self.depth_view = Self::create_depth_view(
+            &self.device,
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
     }
     fn render(&mut self) {
         self.frame_count += 1;
@@ -504,6 +539,14 @@ impl State {
                     store: wgpu::StoreOp::Store,
                 },
             })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &self.depth_view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
             ..Default::default()
         });
         render_pass.set_bind_group(0, Some(&self.texture_bind_group), &[]);
