@@ -1,5 +1,6 @@
 use env_logger;
-use glam::Mat4;
+use glam::camera::rh::{proj::directx, view};
+use glam::{Mat4, Vec3};
 use image::GenericImageView;
 use std::sync::Arc;
 use tokio::runtime::Handle;
@@ -9,6 +10,33 @@ use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop, OwnedDisplayHandle};
 use winit::window::{Window, WindowId};
+
+struct Camera {
+    eye: Vec3,
+    up: Vec3,
+    target: Vec3,
+    aspect: f32,
+    fov: f32,
+    z_near: f32,
+    z_far: f32,
+}
+
+impl Camera {
+    fn new() -> Self {
+        Self {
+            eye: Vec3::new(0., 0., 5.),
+            up: Vec3::Y,
+            target: Vec3::ZERO,
+            aspect: 1.,
+            fov: 45_f32.to_radians(),
+            z_near: 0.1,
+            z_far: 100.,
+        }
+    }
+    fn resize(&mut self, width: u32, height: u32) {
+        self.aspect = width as f32 / height as f32;
+    }
+}
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -60,22 +88,22 @@ const VERTICES: &[Vertex] = &[
 const INDICES: &[u16] = &[0, 1, 2, 0, 2, 3];
 
 #[repr(C)]
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniforms {
-    tranform: Mat4,
+    view_proj: Mat4,
 }
 
 impl Uniforms {
     fn new() -> Self {
         Self {
-            tranform: Mat4::IDENTITY,
+            view_proj: Mat4::IDENTITY,
         }
     }
-    fn update(&mut self, angle: f32) {
-        self.tranform = Mat4::from_rotation_z(angle);
-    }
-    fn raw(&self) -> [f32; 16] {
-        self.tranform.to_cols_array()
+    fn update(&mut self, camera: &Camera, angle: f32) {
+        let model = Mat4::from_rotation_y(angle);
+        let view = view::look_at_mat4(camera.eye, camera.target, camera.up);
+        let proj = directx::perspective(camera.fov, camera.aspect, camera.z_near, camera.z_far);
+        self.view_proj = proj * view * model
     }
 }
 
@@ -96,6 +124,7 @@ struct State {
     uniform_bind_group: wgpu::BindGroup,
     num_indices: u32,
     frame_count: u32,
+    camera: Camera,
 }
 
 impl State {
@@ -236,7 +265,7 @@ impl State {
         let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("uniform buffer"),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            contents: bytemuck::cast_slice(&[uniforms.raw()]),
+            contents: bytemuck::cast_slice(&[uniforms]),
         });
 
         let uniform_bind_group_layout =
@@ -323,6 +352,7 @@ impl State {
             contents: bytemuck::cast_slice(INDICES),
         });
 
+        let camera = Camera::new();
         let state = Self {
             window,
             instance,
@@ -340,6 +370,7 @@ impl State {
             uniform_bind_group,
             num_indices: INDICES.len() as u32,
             frame_count: 0,
+            camera,
         };
 
         state.configure_surface();
@@ -371,14 +402,16 @@ impl State {
         self.size.width = width;
         self.size.height = height;
         self.configure_surface();
+        self.camera.resize(width, height);
     }
     fn render(&mut self) {
         self.frame_count += 1;
-        self.uniforms.update(self.frame_count as f32 * 0.01);
+        self.uniforms
+            .update(&self.camera, self.frame_count as f32 * 0.01);
         self.queue.write_buffer(
             &self.uniform_buffer,
             0,
-            bytemuck::cast_slice(&[self.uniforms.raw()]),
+            bytemuck::cast_slice(&[self.uniforms]),
         );
         let surface_texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) => texture,
