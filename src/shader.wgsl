@@ -1,6 +1,7 @@
-
-const positions = array(vec4<f32>(-0.5,-0.5,0.,1.), vec4<f32>(0.5,-0.5,0.,1.), vec4<f32>(0.,0.5,0.,1.));
-const colors = array(vec4<f32>(1.,0.,0.,1.), vec4<f32>(0.,1.,0.,1.), vec4<f32>(0.,0.,1.,1.));
+struct VertexIn {
+    @location(0) pos: vec3<f32>,
+    @location(1) col: vec3<f32>,
+};
 
 struct VertexOut {
     @builtin(position) pos: vec4<f32>,
@@ -8,10 +9,10 @@ struct VertexOut {
 };
 
 @vertex
-fn vert_main(@builtin(vertex_index) in_vert_idx: u32) -> VertexOut {
+fn vert_main(in: VertexIn) -> VertexOut {
      var out: VertexOut;
-     out.pos = positions[in_vert_idx];
-     out.color = colors[in_vert_idx];
+     out.pos = vec4<f32>(in.pos,1.);
+     out.color = vec4<f32>(in.col,1.);
      return out;
 }
 
