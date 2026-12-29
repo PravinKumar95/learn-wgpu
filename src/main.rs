@@ -1,4 +1,5 @@
 use env_logger;
+use glam::Mat4;
 use image::GenericImageView;
 use std::sync::Arc;
 use tokio::runtime::Handle;
@@ -58,6 +59,26 @@ const VERTICES: &[Vertex] = &[
 
 const INDICES: &[u16] = &[0, 1, 2, 0, 2, 3];
 
+#[repr(C)]
+#[derive(Copy, Clone, Debug)]
+struct Uniforms {
+    tranform: Mat4,
+}
+
+impl Uniforms {
+    fn new() -> Self {
+        Self {
+            tranform: Mat4::IDENTITY,
+        }
+    }
+    fn update(&mut self, angle: f32) {
+        self.tranform = Mat4::from_rotation_z(angle);
+    }
+    fn raw(&self) -> [f32; 16] {
+        self.tranform.to_cols_array()
+    }
+}
+
 struct State {
     window: Arc<Window>,
     instance: wgpu::Instance,
@@ -70,7 +91,11 @@ struct State {
     texture_bind_group: wgpu::BindGroup,
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
+    uniforms: Uniforms,
+    uniform_buffer: wgpu::Buffer,
+    uniform_bind_group: wgpu::BindGroup,
     num_indices: u32,
+    frame_count: u32,
 }
 
 impl State {
@@ -207,10 +232,44 @@ impl State {
             ],
         });
 
+        let uniforms = Uniforms::new();
+        let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("uniform buffer"),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            contents: bytemuck::cast_slice(&[uniforms.raw()]),
+        });
+
+        let uniform_bind_group_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("uniform bind group layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    count: None,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    visibility: wgpu::ShaderStages::VERTEX,
+                }],
+            });
+
+        let uniform_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Uniform bind group"),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform_buffer.as_entire_binding(),
+            }],
+            layout: &uniform_bind_group_layout,
+        });
+
         let render_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Render pipeline layout"),
-                bind_group_layouts: &[Some(&texture_bind_group_layout)],
+                bind_group_layouts: &[
+                    Some(&texture_bind_group_layout),
+                    Some(&uniform_bind_group_layout),
+                ],
                 ..Default::default()
             });
 
@@ -276,7 +335,11 @@ impl State {
             texture_bind_group,
             vertex_buffer,
             index_buffer,
+            uniforms,
+            uniform_buffer,
+            uniform_bind_group,
             num_indices: INDICES.len() as u32,
+            frame_count: 0,
         };
 
         state.configure_surface();
@@ -310,6 +373,13 @@ impl State {
         self.configure_surface();
     }
     fn render(&mut self) {
+        self.frame_count += 1;
+        self.uniforms.update(self.frame_count as f32 * 0.01);
+        self.queue.write_buffer(
+            &self.uniform_buffer,
+            0,
+            bytemuck::cast_slice(&[self.uniforms.raw()]),
+        );
         let surface_texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) => texture,
             wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => {
@@ -352,6 +422,7 @@ impl State {
             ..Default::default()
         });
         render_pass.set_bind_group(0, Some(&self.texture_bind_group), &[]);
+        render_pass.set_bind_group(1, Some(&self.uniform_bind_group), &[]);
         render_pass.set_pipeline(&self.render_pipeline);
         render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
