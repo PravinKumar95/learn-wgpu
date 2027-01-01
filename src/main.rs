@@ -222,7 +222,7 @@ impl State {
         let desired_format = surface_capabilities
             .formats
             .iter()
-            .find(|f| f.is_srgb())
+            .find(|f| f.has_srgb_suffix())
             .copied()
             .unwrap_or(surface_capabilities.formats[0]);
 
@@ -240,6 +240,7 @@ impl State {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Texture buffer"),
             dimension: wgpu::TextureDimension::D2,
+            texture_binding_view_dimension: None,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             size: texture_size,
@@ -248,7 +249,14 @@ impl State {
             sample_count: 1,
         });
 
-        let depth_view = State::create_depth_view(&device, texture_size);
+        let depth_view = State::create_depth_view(
+            &device,
+            wgpu::Extent3d {
+                width: size.width.max(1),
+                height: size.height.max(1),
+                depth_or_array_layers: 1,
+            },
+        );
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Sampler buffer"),
@@ -445,7 +453,7 @@ impl State {
         let desired_format = surface_capabilities
             .formats
             .iter()
-            .find(|f| f.is_srgb())
+            .find(|f| f.has_srgb_suffix())
             .copied()
             .unwrap_or(surface_capabilities.formats[0]);
         let size = self.size;
@@ -466,6 +474,7 @@ impl State {
         let depth_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Depth texture"),
             dimension: wgpu::TextureDimension::D2,
+            texture_binding_view_dimension: None,
             format: wgpu::TextureFormat::Depth32Float,
             mip_level_count: 1,
             sample_count: 1,
